@@ -2,17 +2,18 @@
 
 ## Current state
 
-- **Branch:** `claude/amazing-johnson-kfhn3v` (prop book swap, PR #37; owner merges before Thu 12-03 ~21:15 UTC, the week-14 TNF open). PRs #14–#36 and #38 are merged on `main`.
-- **2026-11-28:** schedule source fixed (PR #38, merged): nfl_data_py's habitatring.com mirror returns 404, so Nightly Results failed at 05:17 UTC; `src/nflverse_schedule.py` now reads the nflverse GitHub copy. DEN @ PIT settles at the next Nightly Results run.
-- **Last task:** regular-season filter: props capture and mid-week snapshots always count Sep–Dec kickoffs (no schedule needed) and count Jan–Aug kickoffs only inside the season's REG window from nflverse `games.csv` (±24 h grace), failing closed for Jan–Aug without a schedule (`src/regular_season.py`). Before that, Nov 25 audit hardening: prop grading never sums a playoff rematch into a regular-season game; the mid-week snapshot spends nothing when no game kicks off within 168 h; `props_capture.yml` uses a shallow checkout. Before that, P5a Stage A: **FAIL**, Step 5 closed.
+- **Branch:** `claude/props-ballybet` (prop book `fanatics`→`ballybet`; owner merges before Thu 12-03 21:15 UTC, the week-13 KC @ LA props open). PRs #14–#38 are merged on `main`.
+- **2026-12-02:** Tue/Sun live checks pass (log entry below). `fanatics` posted no props in any of the 11 week-12 Sun/Mon closes, so this PR swaps in `ballybet`; first captures with it are the week-13 opens.
+- **2026-11-28:** schedule source fixed (PR #38, merged): nfl_data_py's habitatring.com mirror returns 404; `src/nflverse_schedule.py` now reads the nflverse GitHub copy. Live since: Tue 12-01 opening loaded 272 games, DEN @ PIT settled.
+- **Earlier task:** regular-season filter: props capture and mid-week snapshots always count Sep–Dec kickoffs (no schedule needed) and count Jan–Aug kickoffs only inside the season's REG window from nflverse `games.csv` (±24 h grace), failing closed for Jan–Aug without a schedule (`src/regular_season.py`). Before that, Nov 25 audit hardening: prop grading never sums a playoff rematch into a regular-season game; the mid-week snapshot spends nothing when no game kicks off within 168 h; `props_capture.yml` uses a shallow checkout. Before that, P5a Stage A: **FAIL**, Step 5 closed.
 - **P1 is live.** The Worker was redeployed twice; its crons now include `30 13,17,21 * * MON,WED,THU,FRI,SAT` (closing loop + props capture). Probe run 45488926007 cost 1 credit and found `player_receptions` at Pinnacle, DraftKings, FanDuel, BetOnline and Bovada (15 players), BetMGM (12) and BetRivers (12, Over only); none at `williamhill_us`, `betus`, `mybookieag`.
 - **Mid-week snapshots:** live. Owner redeployed the Worker on 11-24 (version `916d228c`, 4 crons incl. `30 13,17,21 * * MON,WED,THU,FRI,SAT`). First snapshot `odds_20261125T173058Z` (2 credits); the 21:30 wake and a late backup-cron run (01:11 UTC Thu) called nothing.
-- **Owner decision (2026-11-25):** the 2026 P2/P4 gates are regular-season only; final reports run on the `odds-data` tag `eval-2026-final` set at week-18 settle (`notes/implementation-plan/README.md` decision 5). Props capture and mid-week snapshots now stop after the last regular-season kickoff (2026: 2027-01-10 18:00 UTC placeholder, plus 24 h grace) and skip August preseason, once this PR merges; a failed schedule download never blocks Sep–Dec capture. Prop book swap (`betus`→`fanatics`, `mybookieag`→`hardrockbet`, `williamhill_us`→`espnbet`) is in the open PR on `claude/amazing-johnson-kfhn3v`; it must merge before Thu 11-26 13:30 UTC (the first Thanksgiving open).
-- **Next task:** Step 5 is closed (P5a FAIL), so there is no P5b. Next is the P1 live check after the first Friday and Sunday (P1 spec "Live check"), and the owner's next roadmap item.
+- **Owner decision (2026-11-25):** the 2026 P2/P4 gates are regular-season only; final reports run on the `odds-data` tag `eval-2026-final` set at week-18 settle (`notes/implementation-plan/README.md` decision 5). Props capture and mid-week snapshots now stop after the last regular-season kickoff (2026: 2027-01-10 18:00 UTC placeholder, plus 24 h grace) and skip August preseason, once this PR merges; a failed schedule download never blocks Sep–Dec capture. Prop book swap (`betus`→`fanatics`, `mybookieag`→`hardrockbet`, `williamhill_us`→`espnbet`) merged 11-28 (PR #37).
+- **Next task:** P1 live check is done (Friday and Sunday parts pass). Check after Thu 12-03 / Sun 12-06 that `ballybet` posts props (if not, run with 9 books; no other spare is in P4's `US_TARGETS`). Then the owner's next roadmap item.
 - **Owner decisions (2026-11-24):** (a) yes: after the Wed 11-25 GB @ LA captures are checked, replace `williamhill_us` with `espnbet` unless it posted props, and `betus`/`mybookieag` with `fanatics`/`hardrockbet`, before Fri 11-27 21:00 UTC; (b) yes: add ~3 mid-week game-odds snapshots a week for P2's gate (~6 credits a week); (c) no: no historical prop odds are bought, so P5's market test (Stage B) uses only the 2026 archive.
 - **Weekly re-runs:** `src.topdown_replay` (pre-registered Phase 3 test; 34 of 100 flagged offers, 17 of 40 played games on 11-24), `src.topdown_v2` (frozen P2 gate on the evaluation sample from 2026-11-25; 0 of 80 offers, 0 of 35 games on 11-24) and `src.props.topdown_props` after `git fetch origin odds-data` (frozen P4 gate; 0 of 150 offers, 0 of 30 games on 11-24). Descriptive only, never stop early for a pass. Phase 4 at the off-season. No retrain queued. Owner decided (2026-11-21): v4 keeps logging as a shadow until the season ends, then retires unless the R3 raw-lean test clearly favours it; off-season v3 retrain with `split_neutral_teams`.
-- **Calendar:** Sat 11-28 check of the Thanksgiving/Black Friday props captures and the Friday opens; Tue 12-01 regular live check after the 15:17 UTC run.
-- **Still to see live:** the first graded in-week rows (week 12 settles 11-26 to 12-01), so the in-week summary and in-week RAW LEAN CLV fill; a SUPPRESS_DANGER row (needs |raw lean| >= 7 pts and an edge above the threshold); `Model v3 [<artifact_id>]` lines (appear only when the in-week rows hold two artifacts, so after a retrain).
+- **Calendar:** Thu 12-03 21:15 UTC first `ballybet` open (KC @ LA); Jan 1–3 first January props_capture log shows the regular-season window; week 18 settle (~Jan 10–11): tag `eval-2026-final`, final P2/P4 reports, grade R3 and Phase 3. Open owner question: does Phase 3 also report on that tag?
+- **Still to see live:** a SUPPRESS_DANGER row (needs |raw lean| >= 7 pts and an edge above the threshold); `Model v3 [<artifact_id>]` lines (appear only when the in-week rows hold two artifacts, so after a retrain).
 
 ## Task queue
 
@@ -27,7 +28,7 @@
 | Audit Phase 2 feature study | `notes/phase2-feature-study.md` | done (PR #20) |
 | Audit P0-7 v4 QB shock + v4 study | `notes/p0-7-v4-qb-study.md` | done (PR #21) |
 | Audit Phase 3 market consensus | `notes/phase3-market-consensus.md` | offline replay done (PR #22), live tab held; weekly re-run |
-| P1 prop archive capture | `notes/implementation-plan/P1-props-capture.md` | built and merged 11-24 (PR #26); Worker redeployed, probe done (run 45488926007); first open/close 11-25 (GB @ LA); book swap 11-26; live check after the first Friday and Sunday |
+| P1 prop archive capture | `notes/implementation-plan/P1-props-capture.md` | built and merged 11-24 (PR #26); Worker redeployed, probe done (run 45488926007); first open/close 11-25 (GB @ LA); book swap 11-26 (PR #37); live check passed 12-02; `fanatics`→`ballybet` 12-02 |
 | P2 top-down v2 (spreads + totals) | `notes/implementation-plan/P2-topdown-v2.md` | built 11-24 (`notes/p2-topdown-v2.md`); weekly re-run, gate pending |
 | P3 totals kill test | `notes/implementation-plan/P3-totals-kill-test.md` | done 11-24: KILL (`notes/p3-totals-kill-test.md`); bottom-up totals closed |
 | P4 prop scanner | `notes/implementation-plan/P4-prop-scanner.md` | built 11-24 (`notes/p4-prop-scanner.md`); weekly re-run, gate pending |
@@ -35,6 +36,15 @@
 | P5 receptions model | `notes/implementation-plan/P5-receptions-model.md` | P5a done 11-24: Stage A **FAIL** on calibration (`notes/p5a-receptions-stage-a.md`); Step 5 closed, no P5b |
 
 ## Log
+
+### 2026-12-02: Tue/Sun live checks; `fanatics`→`ballybet`
+
+- All workflow runs 11-28 to 12-02 succeeded (one 11-29 15:30 closing-loop dispatch cancelled with no job; the neighbouring runs covered it). Nightly Results green every night since PR #38.
+- Tue 12-01 opening: "Schedule provider returned 272 games", 14 week-13 games opened, 5 auto-picks, 2 suppressed (outlier), 4 manual-review edges. Credits reset: 493 remaining.
+- Week 12 fully settled, DEN @ PIT included; v1 picks 1-3-1. Closes landed T-10.4 to T-12.2 min. First graded in-week rows: the IN-WEEK DECISIONS summary (v1 5 bets) and in-week RAW LEAN CLV (16 lean-games) filled on the 12-01 scorecard.
+- P1 Sunday part: all 11 Sun/Mon prop closes at k-25. `espnbet` and `hardrockbet` posted in all 11; `fanatics` in none. Swapped `fanatics`→`ballybet` in `_DEFAULT_BOOKS` (in P4's frozen `US_TARGETS`, so no P4 change; still 10 books, same credits; no Worker redeploy).
+- Weekly re-runs: Phase 3 43 flagged offers on 24 events; P2 evaluation sample still 0 of 80 offers (watch); P4 pending at 28 of 150 offers, 13 of 30 games, drift rule met; 5 players ungraded (unmatched / no stats row, listed, never guessed).
+- Tests: true iff `pytest tests/ -q` reports 1872 passed.
 
 ### 2026-11-28: schedule source fix; Sat P1 live check
 
