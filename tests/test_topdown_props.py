@@ -388,6 +388,32 @@ def test_snaps_but_no_stats_row_all_season_stays_ungraded():
     assert [u["reason"] for u in unresolved] == ["no_stats_row"]
 
 
+def test_inactive_player_with_no_row_for_the_game_is_void():
+    # P4 spec: "no snap-count row" means VOID. A name absent from this game but on one of its
+    # two teams elsewhere in the season (one player id) did not play; it is not a name mismatch.
+    other = "2026_12_DET_GB"
+    stats = _stats([("p1", "Amon-Ra St. Brown", "DET", GID, 7), ("p9", "Sam LaPorta", "DET", other, 4)])
+    snaps = _snaps([("s1", "Amon-Ra St. Brown", "DET", GID, 60), ("s9", "Sam LaPorta", "DET", other, 50)])
+    out, unresolved = ps.attach_results(_offers([("Sam LaPorta", "OVER", 4.5, -110)]), stats, snaps)
+    r = out.iloc[0]
+    assert r["result"] == "VOID" and r["units"] == 0.0 and r["grade_status"] == "void_inactive"
+    assert not unresolved
+
+
+def test_inactive_rule_needs_one_player_on_a_team_in_the_game():
+    other = "2026_12_GB_MIN"
+    stats = _stats([("p1", "Amon-Ra St. Brown", "DET", GID, 7)])
+    # seen this season only on another team: still unmatched, never guessed
+    snaps = _snaps([("s1", "Amon-Ra St. Brown", "DET", GID, 60), ("s9", "Sam LaPorta", "GB", other, 50)])
+    out, unresolved = ps.attach_results(_offers([("Sam LaPorta", "OVER", 4.5, -110)]), stats, snaps)
+    assert out.iloc[0]["result"] is None and [u["reason"] for u in unresolved] == ["unmatched"]
+    # two different players with that name on the game's teams: still unmatched
+    snaps = _snaps([("s1", "Amon-Ra St. Brown", "DET", GID, 60), ("s9", "Sam LaPorta", "DET", "2026_12_DET_GB", 50),
+                    ("s8", "Sam LaPorta", "CHI", "2026_11_CHI_GB", 30)])
+    out, unresolved = ps.attach_results(_offers([("Sam LaPorta", "OVER", 4.5, -110)]), stats, snaps)
+    assert out.iloc[0]["result"] is None and [u["reason"] for u in unresolved] == ["unmatched"]
+
+
 def test_multi_line_anchor_counted():
     snaps = [_snap("open", [
         _book("pinnacle", [("Jahmyr Gibbs", 2.5, -250, 190), ("Jahmyr Gibbs", 3.5, -105, -115),

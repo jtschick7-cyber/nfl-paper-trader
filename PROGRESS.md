@@ -2,18 +2,15 @@
 
 ## Current state
 
-- **Branch:** `claude/props-ballybet` (prop book `fanatics`→`ballybet`; owner merges before Thu 12-03 21:15 UTC, the week-13 KC @ LA props open). PRs #14–#38 are merged on `main`.
-- **2026-12-02:** Tue/Sun live checks pass (log entry below). `fanatics` posted no props in any of the 11 week-12 Sun/Mon closes, so this PR swaps in `ballybet`; first captures with it are the week-13 opens.
-- **2026-11-28:** schedule source fixed (PR #38, merged): nfl_data_py's habitatring.com mirror returns 404; `src/nflverse_schedule.py` now reads the nflverse GitHub copy. Live since: Tue 12-01 opening loaded 272 games, DEN @ PIT settled.
-- **Earlier task:** regular-season filter: props capture and mid-week snapshots always count Sep–Dec kickoffs (no schedule needed) and count Jan–Aug kickoffs only inside the season's REG window from nflverse `games.csv` (±24 h grace), failing closed for Jan–Aug without a schedule (`src/regular_season.py`). Before that, Nov 25 audit hardening: prop grading never sums a playoff rematch into a regular-season game; the mid-week snapshot spends nothing when no game kicks off within 168 h; `props_capture.yml` uses a shallow checkout. Before that, P5a Stage A: **FAIL**, Step 5 closed.
-- **P1 is live.** The Worker was redeployed twice; its crons now include `30 13,17,21 * * MON,WED,THU,FRI,SAT` (closing loop + props capture). Probe run 45488926007 cost 1 credit and found `player_receptions` at Pinnacle, DraftKings, FanDuel, BetOnline and Bovada (15 players), BetMGM (12) and BetRivers (12, Over only); none at `williamhill_us`, `betus`, `mybookieag`.
-- **Mid-week snapshots:** live. Owner redeployed the Worker on 11-24 (version `916d228c`, 4 crons incl. `30 13,17,21 * * MON,WED,THU,FRI,SAT`). First snapshot `odds_20261125T173058Z` (2 credits); the 21:30 wake and a late backup-cron run (01:11 UTC Thu) called nothing.
-- **Owner decision (2026-11-25):** the 2026 P2/P4 gates are regular-season only; final reports run on the `odds-data` tag `eval-2026-final` set at week-18 settle (`notes/implementation-plan/README.md` decision 5). Props capture and mid-week snapshots now stop after the last regular-season kickoff (2026: 2027-01-10 18:00 UTC placeholder, plus 24 h grace) and skip August preseason, once this PR merges; a failed schedule download never blocks Sep–Dec capture. Prop book swap (`betus`→`fanatics`, `mybookieag`→`hardrockbet`, `williamhill_us`→`espnbet`) merged 11-28 (PR #37).
-- **Next task:** P1 live check is done (Friday and Sunday parts pass). Check after Thu 12-03 / Sun 12-06 that `ballybet` posts props (if not, run with 9 books; no other spare is in P4's `US_TARGETS`). Then the owner's next roadmap item.
-- **Owner decisions (2026-11-24):** (a) yes: after the Wed 11-25 GB @ LA captures are checked, replace `williamhill_us` with `espnbet` unless it posted props, and `betus`/`mybookieag` with `fanatics`/`hardrockbet`, before Fri 11-27 21:00 UTC; (b) yes: add ~3 mid-week game-odds snapshots a week for P2's gate (~6 credits a week); (c) no: no historical prop odds are bought, so P5's market test (Stage B) uses only the 2026 archive.
-- **Weekly re-runs:** `src.topdown_replay` (pre-registered Phase 3 test; 34 of 100 flagged offers, 17 of 40 played games on 11-24), `src.topdown_v2` (frozen P2 gate on the evaluation sample from 2026-11-25; 0 of 80 offers, 0 of 35 games on 11-24) and `src.props.topdown_props` after `git fetch origin odds-data` (frozen P4 gate; 0 of 150 offers, 0 of 30 games on 11-24). Descriptive only, never stop early for a pass. Phase 4 at the off-season. No retrain queued. Owner decided (2026-11-21): v4 keeps logging as a shadow until the season ends, then retires unless the R3 raw-lean test clearly favours it; off-season v3 retrain with `split_neutral_teams`.
-- **Calendar:** Thu 12-03 21:15 UTC first `ballybet` open (KC @ LA); Jan 1–3 first January props_capture log shows the regular-season window; week 18 settle (~Jan 10–11): tag `eval-2026-final`, final P2/P4 reports, grade R3 and Phase 3. Open owner question: does Phase 3 also report on that tag?
-- **Still to see live:** a SUPPRESS_DANGER row (needs |raw lean| >= 7 pts and an edge above the threshold); `Model v3 [<artifact_id>]` lines (appear only when the in-week rows hold two artifacts, so after a retrain).
+- **Branch:** `claude/dec10-review` (owner merges). PRs #14–#39 are merged on `main`.
+- **2026-12-10 review:** all scheduled runs 11-26 to 12-10 worked; weeks 12–13 settled, week 14 open (5 picks). `ballybet` posted props in all 28 week-13 files, so P1 runs with 10 posting books. Log entry below.
+- **This PR:** two descriptive scorecard additions (Lean − Dog columns; a "V1 vs always-underdog" block, last on `Model_Scorecard`); prop grading voids a player with no row for the game who is on one of its teams this season (`void_inactive`); owner decision 6: Phase 3's final 2026 report also runs on `eval-2026-final`.
+- **Next task:** none queued. After merge, read `Model_Scorecard` after the next Nightly Results run: the new block and columns should appear below the raw-lean tables. Then the owner's next roadmap item.
+- **Weekly re-runs (descriptive, never stop early):** after `git fetch origin odds-data` and `python -m src.regular_season --fetch`: `src.topdown_replay` (Phase 3, 58 of 100 flagged offers, 30 of 40 games on 12-10), `src.topdown_v2` (P2, 13 of 80 offers, 8 of 35 games; inconclusive expected), `src.props.topdown_props` (P4, 55 of 150 offers, 24 of 30 games, z −0.50).
+- **Calendar:** Jan 1–3 first January props_capture log shows the regular-season window; week 18 settle (~Jan 10–11): tag `eval-2026-final`, run the final Phase 3, P2 and P4 reports on it (`--season-settled` where the CLI has it), grade R3, retire v4 unless R3 favours it.
+- **Off-season:** v3 retrain (`split_neutral_teams`), nflreadpy migration, Phase 4.
+- **Owner decisions in force:** plan README decisions 1–6. v4 shadow-logs to season end; no historical prop odds bought; P2/P4/Phase 3 gates regular-season only.
+- **Still to see live:** a SUPPRESS_DANGER row (|raw lean| >= 7 pts and an edge above the threshold); `Model v3 [<artifact_id>]` lines (only after a retrain).
 
 ## Task queue
 
@@ -27,7 +24,7 @@
 | Audit Phase 1 safety fixes | owner's audit, Phase 1 row | done (PR #19), live check passed 11-24 |
 | Audit Phase 2 feature study | `notes/phase2-feature-study.md` | done (PR #20) |
 | Audit P0-7 v4 QB shock + v4 study | `notes/p0-7-v4-qb-study.md` | done (PR #21) |
-| Audit Phase 3 market consensus | `notes/phase3-market-consensus.md` | offline replay done (PR #22), live tab held; weekly re-run |
+| Audit Phase 3 market consensus | `notes/phase3-market-consensus.md` | offline replay done (PR #22), live tab held; weekly re-run; final 2026 report on `eval-2026-final` (decision 6) |
 | P1 prop archive capture | `notes/implementation-plan/P1-props-capture.md` | built and merged 11-24 (PR #26); Worker redeployed, probe done (run 45488926007); first open/close 11-25 (GB @ LA); book swap 11-26 (PR #37); live check passed 12-02; `fanatics`→`ballybet` 12-02 |
 | P2 top-down v2 (spreads + totals) | `notes/implementation-plan/P2-topdown-v2.md` | built 11-24 (`notes/p2-topdown-v2.md`); weekly re-run, gate pending |
 | P3 totals kill test | `notes/implementation-plan/P3-totals-kill-test.md` | done 11-24: KILL (`notes/p3-totals-kill-test.md`); bottom-up totals closed |
@@ -36,6 +33,19 @@
 | P5 receptions model | `notes/implementation-plan/P5-receptions-model.md` | P5a done 11-24: Stage A **FAIL** on calibration (`notes/p5a-receptions-stage-a.md`); Step 5 closed, no P5b |
 
 ## Log
+
+### 2026-12-10: two-week review; underdog baselines; inactive props void; Phase 3 final source
+
+- Runs 11-26 to 12-10: 193, all succeeded except the 11-28 Nightly Results 404 (fixed by #38) and two Sunday 15:30 closing-loop dispatches (11-29, 12-06) cancelled in the queue by a newer run; every Dec 6 close landed at T-10 to T-11.
+- Weeks 12–13 settled; v1 in-week 3-6-1, −3.18u, CLV beat 80%, Avg CLV Fair Prob +3.23% ± 1.31%. Week 14 opened 12-08 with 5 picks (4 underdogs). Credits: 417 left on 12-10, about 70 a week.
+- `ballybet` posted `player_receptions` in all 28 week-13 opens and closes; only 38% of its prices match BetRivers exactly, so it adds a distinct quote.
+- New descriptive scorecard numbers (live Sheet dump, 12-10): v3 all leans − always-dog −0.28% (t −0.27); v2 −0.64%, v4 +0.10%. v1 − always-dog on the same 10 games +0.79% ± 0.79% (9 of 10 picks were underdogs); always-dog alone +1.08% over 30 in-week games. The registered R3 test (v3 vs always-home) is unchanged.
+- `src/props/player_stats.py`: a name with no row in the game but exactly one player of that name on one of its two teams in the season's snaps is VOID (`void_inactive`), per P4's "no snap-count row" rule. The 7 "unmatched" players (Tee Higgins twice, Keon Coleman, …) are now voids; only Zonovan Knight (`no_stats_row`) stays listed. Gate numbers unchanged (close_ev based).
+- Owner decision 6 (plan README; Phase 3 note): Phase 3's final 2026 report runs with `--source eval-2026-final`; if it is short of 100 / 40, it stays open into 2027 under the same rules. `src/topdown_replay.py` already takes `--source`, so no code change.
+- Not pursued: a "props unders" test. All US Unders close at −5.0% EV and flagged Unders at −3.7% (flagged Overs +0.6%), so the +17u on Unders is outcome noise, not a priced edge.
+- Weekly re-runs on 12-10 (table above in Current state). Older 11-24/11-25 log entries moved unchanged to `notes/archive/PROGRESS-2026-11-24-to-11-25.md`.
+- No workflow, frozen file, model, threshold, Sheet write or Odds API call.
+- Tests: true iff `pytest tests/ -q` reports 1879 passed (7 new).
 
 ### 2026-12-02: Tue/Sun live checks; `fanatics`→`ballybet`
 
@@ -67,74 +77,3 @@
 - Mid-week snapshot (first real run): Wed 11-25 17:30 wake wrote `odds_20261125T173058Z` (30 events, 2 credits, 393 → 391). The 21:30 wake found it and skipped; the backup cron's late run at 01:11 UTC Thu was before the window and called nothing.
 - Worker: owner redeployed on 11-24 after #31–#34 (version `916d228c`).
 - Tests: true iff `pytest tests/ -q` reports 1863 passed, 1 skipped.
-
-### 2026-11-25: regular-season cutoff for props capture and mid-week snapshots
-
-- New `src/regular_season.py`: Sep–Dec kickoffs (UTC) always count and never load the schedule. Jan–Aug kickoffs must fall inside the season's first-to-last `game_type == REG` kickoff in `data/nflverse_cache/games.csv` (ET to UTC; season = year if month >= 3 else year - 1), so playoffs and August preseason spend nothing and 2027's January games count once `games.csv` holds 2027.
-- 24 h grace on both ends: nflverse lists week 18 at a 13:00 ET placeholder until flex, so a week-18 SNF still counts; wild card is always >= 5 days later.
-- `capture_props.upcoming()` / `due_items()` / `next_wake()` take `cutoffs`; skipped events are logged once per run. `midweek_snapshot.has_upcoming_event()` counts REG games only.
-- Fail closed for Jan–Aug only (review fix, owner-approved): no readable `games.csv`, or no rows for the season, means 0 credits on those events and exit 1. A failed nflverse download never blocks Sep–Dec capture. Playoff and preseason skips exit 0.
-- `props_capture.yml` and `midweek_snapshots.yml` gain a `python -m src.regular_season --fetch` step (`games.csv` is gitignored); the step never fails.
-- No frozen file, model, Sheet or Odds API touched.
-- Tests: true iff `pytest tests/ -q` reports 1863 passed (30 new) and the Worker tests report 11 passed.
-
-### 2026-11-25: Nov 25 audit hardening (Fixes 1, 2, 4)
-
-- `src/props/player_stats.py`: drops postseason rows (`season_type` / `game_type` != REG) before grading, and returns `ambiguous_game` (listed, ungraded) when two games match one (season, away, home), so a playoff rematch is never summed in. Descriptive W-L only; the gate uses `close_ev`.
-- `src/midweek_snapshot.py`: reads the free `/events` body and skips with 0 credits unless a game kicks off within 168 h; a non-list body exits 1 before any paid call. Test fake now returns an upcoming game by default.
-- `props_capture.yml`: shallow checkout, like the other odds-data writers.
-- Owner decision 5 (regular-season-only gates) recorded in the plan README and as dated scope clarifications in the P2 and P4 specs; no number or rule changed.
-- No frozen file, model, Sheet or Odds API touched. Older 11-24 log entries moved unchanged to `notes/archive/`.
-- Tests: true iff `pytest tests/ -q` reports 1833 passed (10 new) and the Worker tests report 11 passed.
-
-### 2026-11-24: P5a receptions model, Stage A walk-forward: FAIL
-
-- New `src/props/data_sources.py` downloads and caches the nflverse `stats_player_week`, `snap_counts`, `injuries` and `players` assets and joins snaps PFR → GSIS. 204 of 241,911 REG snap rows have no match and are dropped.
-- New `src/props/features.py` builds the frozen universe and the point-in-time features: role windows (8/4 games across seasons), game script, injury report shares, `qb_out`, team pace and opponent windows. `depth_rank` uses an as-of-kickoff roster, never realised participation.
-- New `src/props/train_receptions.py`: StandardScaler + PoissonRegressor, alpha by forward inner season splits, NB r per position group by ML on [1, 200] from out-of-fold means, and a 0..14 PMF with the ≥ 15 tail lumped. New `src/props/backtest_receptions.py` holds the metrics, calibration, gate and report.
-- The tests were committed (`9342779`) before the code, and the code (`03bcb5e`) before the single run. Builder choices where the spec is silent are listed in the note.
-- Owner decision before the run, from the spec text only: test season 2018 has no inner fold under the frozen alpha rule, so it is **skipped**. The gate seasons are unaffected and no constant changed.
-- Universe: 28,404 player-games for 2016–2025; 20,579 are scored (2019–2025), 17,761 of them in the gate seasons.
-- Result, pooled 2020–2025: Δ LL_sum −0.0430 ± 0.0050 (−8.67 SE), injury subset −0.0571, Δ < 0 in 6 of 6 seasons. Full log loss Δ −0.0248 and CRPS Δ −0.0272 point the same way.
-- Calibration fails. 15 of the 29 bins with n ≥ 500 miss the 2-SE band, mostly with observed over-rates above the model's P(over). Verdict: **FAIL**. Step 5 stops, and `receptions_vs_market.py` was not built.
-- Data: `games.csv` came from `nflverse/nfldata` on GitHub, because `nfl_data_py`'s schedule host does not resolve here. PBP 2016–2025 was filled by `src.build_features`, and its rewrite of the tracked `data/team_game_*.csv` was reverted. `.gitignore`: added `data/receptions_stage_a.csv`.
-- `models/`, the workflows, the Worker, `src/config.py`, `src/totals/*` and the other listed modules were not edited. No Odds API call and no Sheet write.
-- Tests: true iff `pytest tests/ -q` reports 1792 passed (36 new, after P4's 1756) and the Worker tests report 10 passed.
-
-### 2026-11-24: mid-week game-odds snapshots built
-
-- Owner approved the P2 owner question: one extra game-odds snapshot on Wed/Thu/Sat from 17:30 UTC, about 2 credits each, so the P2 gate (80 offers on 35 games) can fill this season.
-- New `src/midweek_snapshot.py` and `midweek_snapshots.yml` (group `midweek-snapshots`, top-level `contents: read`, job `contents: write`, `ODDS_API_KEY` only, backup cron `47 17 * * 3,4,6`). Same request as `fetch_odds_api` (a test compares the params); files land in `odds-data` `snapshots/YYYY/MM/` via `push_odds_snapshots.sh` with `SNAP_DIR`, so `src.topdown_v2` reads them unchanged.
-- Self-gating: Wed/Thu/Sat, at or after 17:25 UTC, and no call if `odds-data` already holds any snapshot since 17:25 UTC today; ledger read before any paid call, nothing called if it fails.
-- Guards: 2 paid calls per run (second only retries network/429/5xx), quota floor 80 (as P1) read from the free `/events` call, one call while the quota is unknown. Weekly burn about 36 (spreads) + 30 (props) + 6 = 72.
-- Worker `SCHEDULE`: `midweek_snapshots.yml` appended to the `30 13,17,21 * * MON,WED,THU,FRI,SAT` entry; still 4 crons. Phase 3 `src.topdown_replay` also reads `snapshots/`, so it sees these too; no Phase 3 rule changed. No existing workflow, reader or request edited.
-- Tests: true iff `pytest tests/ -q` reports 1746 passed (31 new) and the Worker tests report 11 passed. No Odds API call was made locally. Owner: after merge, `cd external_trigger && npm run deploy`, ideally before Wed 12-02 13:30 UTC (the GitHub backup cron covers late days meanwhile).
-
-### 2026-11-24: P4 top-down player_receptions scanner built
-
-- New `src/props/prop_pricing.py`: `normalize_name`, `prop_quotes`, Poisson `prop_probabilities` (integer lines push), `implied_lambda` (bisection on [0.05, 20] to 1e-6), `price_prop_offer`. It also has the NB(r = 8) sensitivity. The de-vig is `total_pricing.devig_two_way`, and the EV is `key_numbers.calculate_expected_value`.
-- New `src/props/topdown_props.py`: prices every US and offshore offer in each `open` snapshot against Pinnacle's λ*, and repeats this against BetOnline (`anchor` column). It flags at EV ≥ 2% and closes against the latest `close` snapshot before kickoff. It also computes `close_ev_nb` and `close_ev_median`, plus `close_status` and the frozen gate (pass, fail, pending, or inconclusive with `--season-settled`). Probe files are ignored.
-- New `src/props/player_stats.py`: grades from the nflverse release assets `stats_player_week_2026.parquet` and `snap_counts_2026.parquet` (cached in `data/nflverse_cache/`). The join is on normalized name, team and game. Zero snaps or no snap row is VOID. Unmatched, ambiguous and snaps-without-stats players are listed and never graded.
-- Every spec constant is frozen and asserted in a test. The first 37 tests were committed (`7141f0c`) before the code and before the first run.
-- Builder choices where the spec is silent are listed in the note. The main one: a book with several two-sided lines for a player is priced off the line nearest 50/50; the report counts how often that fired.
-- Owner-approved follow-up the same day, before any capture existed: a player with snaps but no stats row is graded as 0 catches when the name is seen for that team elsewhere in the season, otherwise listed. The report also lists games still pending 3+ days after kickoff.
-- First run, archive as of ~21:50 UTC: 1 prop file, the probe, which is excluded. So 0 priced offers and the gate is pending. A smoke check with the probe relabelled in memory priced 126 offers per anchor across the 5 returning books, BetRivers' one-sided Overs included. No EVs were looked at.
-- `total_pricing`, `topdown_replay`, `market_consensus`, `topdown_v2`, the workflows, the Worker, `src/config.py` and `models/` were not edited. No Odds API call and no Sheet write.
-- `.gitignore`: added `data/topdown_props_*.csv`.
-- Tests: true iff `pytest tests/ -q` reports 1756 passed (41 new, after P3's 1715) and the Worker tests report 10 passed.
-- The weekly re-run fills the note's tables. The GB @ LA open and close files should land by ~01:30 UTC 11-26, and the Thanksgiving and Black Friday files after that.
-
-### 2026-11-24: P3 offline totals kill test: KILL
-
-- New `src/totals/features.py` builds team-game PBP stats (dropback EPA, neutral sec/play and PROE, plays, red-zone trips and TDs, points). Its leak-free 8-game rolling windows (min 3) carry across seasons, and fold-time fills and the weather encoding use training seasons only.
-- New `src/totals/backtest_totals.py` runs the walk-forward (2014–2025, train 2012..S−1), StandardScaler + Ridge with `alpha` from {1,3,10,30,100} by an inner TimeSeriesSplit, and a nested β against t* = `total_implied_mean`. `src/total_pricing.py` was reused unchanged.
-- The code and tests were committed (`8506432`) before any outcome was computed. One run.
-- 2020–2025: pooled β̂ +0.068 ± 0.100 (t +0.68) and Δ log loss +0.00011 ± 0.00008 (the model is worse), so the β path is not met.
-- Wind ≥ 15, 2020–2025: mean (actual − t*) −1.60 ± 1.23 (t −1.30), Δ log loss +0.00098, so the wind path is not met. Verdict: **KILL**.
-- Every fold picked `alpha` 100, the top of the grid. The fold βs fell from +0.29 (2014) to about 0 from 2019 on. 2020–2025 placed no bets at 0.55/0.45.
-- Descriptive only, not grounds to reopen: indoor games 2020–2025 finished +1.92 ± 0.59 over t*. Caveats in the note: game-time weather, a single-source close, and an underpowered wind subset (detects ≥ about 2.5 pts).
-- `games.csv` has 114 high-wind REG games in 2020–2025, not the spec's 121, which probably included playoffs. The pipeline matches the raw counts.
-- Tests: true iff `pytest tests/ -q` reports 1715 passed (21 new) and the Worker tests report 10 passed.
-- Older PROGRESS log entries (11-13 to 11-21) were moved unchanged to `notes/archive/`.
-
-Older entries: `notes/archive/PROGRESS-2026-11-24-part1.md` (11-24: P2, P1 probe and capture, week-12 live check) and `notes/archive/PROGRESS-2026-11-13-to-11-21.md`.
