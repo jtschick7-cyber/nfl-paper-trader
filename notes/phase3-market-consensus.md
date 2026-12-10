@@ -51,6 +51,12 @@ with mean closing EV > 0 by at least 2 game-clustered SE. Fail: mean closing EV 
 Only after a pass: a live `TopDown_Shadow` tab and best-book vs primary-book CLV on
 `Model_Scorecard` (audit 3.1 item 1).
 
+Scope clarification (owner, 2026-12-10, before any playoff data existed; no number or rule
+changed): the 2026 final report runs on the `odds-data` tag set at week-18 settle,
+`.venv/bin/python -u -m src.topdown_replay --source eval-2026-final`, so playoff snapshots never
+enter the test (plan README decision 6). If that run is short of 100 / 40, the test stays open
+and continues on 2027 regular-season snapshots, rules unchanged.
+
 ## Re-runs
 
 - 2026-11-24, owner-approved fix: the replay now counts only games that kicked off by the
@@ -59,6 +65,9 @@ Only after a pass: a live `TopDown_Shadow` tab and best-book vs primary-book CLV
   pricing and flagging rules are unchanged.
 - 2026-11-24 (52 snapshots, 1–24 Nov, 47 played games): flagged 34 offers on 17 games, closing
   EV **+3.1% ± 1.4%** (by game), 68% beat the close, 18-16. Not yet at the 100 / 40 size.
+
+- 2026-12-10 (105 snapshots, 1 Nov–10 Dec, 77 played games): flagged 58 offers on 30 games,
+  closing EV **+0.4% ± 1.4%** (by game), 57% beat the close, 29-28-1. Not yet at the 100 / 40 size.
 
 ## Not done
 

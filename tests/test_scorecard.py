@@ -388,6 +388,96 @@ def test_raw_lean_always_underdog_skips_pickem():
     assert r["dog_mean_pct"] == pytest.approx(_fair("AWAY", -3.0, -2.0), abs=1e-6)
 
 
+def test_raw_lean_minus_dog_is_paired_on_games_with_an_underdog():
+    master = pd.DataFrame([_close("G1", -2.0), _close("G2", -4.5), _close("G3", 1.0)])
+    v3 = pd.DataFrame([
+        _lean_row("G1", "HOME"),
+        _lean_row("G2", "HOME"),
+        _lean_row("G3", "AWAY", home_line="0"),  # pick'em: no underdog, so not in the pairing
+    ])
+    r = _lean_block(cm.evaluate_raw_leans(master, {"v3": v3}, regime="in_week"))
+    diffs = [
+        _fair("HOME", -3.0, -2.0) - _fair("AWAY", -3.0, -2.0),
+        _fair("HOME", -3.0, -4.5) - _fair("AWAY", -3.0, -4.5),
+    ]
+    mean = sum(diffs) / 2
+    se = (sum((d - mean) ** 2 for d in diffs) / 1) ** 0.5 / 2 ** 0.5
+    assert r["n"] == 3 and r["dog_n"] == 2
+    assert r["dog_diff_pct"] == pytest.approx(mean, abs=1e-6)
+    assert r["dog_diff_se_pct"] == pytest.approx(se, abs=1e-6)
+    assert r["dog_diff_t"] == pytest.approx(mean / se, abs=1e-6)
+
+
+def test_raw_lean_header_appends_dog_columns_last():
+    assert cm.RAW_LEAN_HEADER[:15] == (
+        "Model", "Cut", "Games", "Avg Lean CLV Fair Prob", "SE", "t", "Share +", "Avg Lean Pts",
+        "Always Home Avg", "Lean - Home", "Lean - Home SE", "Lean - Home t",
+        "Always Dog Games", "Always Dog Avg", "Line-only Fallbacks",
+    )
+    assert cm.RAW_LEAN_HEADER[15:] == ("Lean - Dog", "Lean - Dog SE", "Lean - Dog t")
+    master = pd.DataFrame([_close("G1", -2.0)])
+    rows = cm.raw_lean_table(cm.evaluate_raw_leans(master, {"v3": pd.DataFrame([_lean_row("G1", "AWAY")])}, regime="in_week"))
+    assert all(len(row) == len(cm.RAW_LEAN_HEADER) for row in rows)
+
+
+# --- v1 against an always-underdog baseline (descriptive) -------------------------
+
+def _v1_row(gid, open_line, close, pick_side=None, regime="in_week"):
+    row = {"game_id": gid, "decision_regime": regime, "opening_line": open_line,
+           "opening_odds": -110, "opening_away_odds": -110,
+           "closing_line": close, "closing_odds": -110, "closing_away_odds": -110,
+           "pick_team": "", "pick_side": "", "pick_line": ""}
+    if pick_side:
+        row.update(pick_team="T", pick_side=pick_side,
+                   pick_line=open_line if pick_side == "HOME" else -open_line)
+    return row
+
+
+def test_v1_vs_dog_pairs_each_pick_with_the_underdog_ticket():
+    master = pd.DataFrame([
+        _v1_row("G1", -3.0, -2.0, "AWAY"),   # v1 took the dog: difference 0
+        _v1_row("G2", -3.0, -4.5, "HOME"),   # v1 took the favourite
+        _v1_row("G3", 0.0, 1.0, "HOME"),     # pick'em: v1 graded, no underdog to pair
+        _v1_row("G4", 6.5, 7.0),             # no pick: in the all-games baseline only
+        _v1_row("G5", -3.0, -2.0, "AWAY", regime="lookahead"),  # legacy: excluded
+        _v1_row("G6", -3.0, None, "AWAY"),   # no close: excluded
+    ])
+    out = cm.evaluate_v1_vs_dog(master)
+    v1, base = out["v1"], out["all_dog"]
+    assert v1["n"] == 3 and v1["paired_n"] == 2 and v1["dog_picks"] == 1
+    g1 = _fair("AWAY", -3.0, -2.0)
+    g2 = _fair("HOME", -3.0, -4.5)
+    g3 = _fair("HOME", 0.0, 1.0)
+    assert v1["mean_pct"] == pytest.approx((g1 + g2 + g3) / 3, abs=1e-6)
+    assert v1["dog_mean_pct"] == pytest.approx((g1 + _fair("AWAY", -3.0, -4.5)) / 2, abs=1e-6)
+    assert v1["diff_pct"] == pytest.approx((0.0 + g2 - _fair("AWAY", -3.0, -4.5)) / 2, abs=1e-6)
+    assert base["n"] == 3   # G1, G2, G4
+    assert base["mean_pct"] == pytest.approx((g1 + _fair("AWAY", -3.0, -4.5) + _fair("HOME", 6.5, 7.0)) / 3, abs=1e-6)
+
+
+def test_v1_vs_dog_empty_master_gives_zero_rows():
+    out = cm.evaluate_v1_vs_dog(pd.DataFrame())
+    assert out["v1"]["n"] == 0 and out["all_dog"]["n"] == 0
+    assert all(len(r) == len(cm.DOG_CHECK_HEADER) for r in cm.dog_check_table(out))
+
+
+def test_sheet_puts_v1_dog_check_after_raw_lean(monkeypatch):
+    ws = _FakeWorksheet()
+    monkeypatch.setattr(cm, "get_or_create_worksheet", lambda _name: ws)
+    master = pd.DataFrame([_v1_row("G1", -3.0, -2.0, "AWAY")])
+    raw = {"in_week": cm.evaluate_raw_leans(master, {}, regime="in_week")}
+    summary = [cm.compute_metrics([], "Model v1 (Master_Bets Baseline)")]
+    guard = cm.compute_metrics([], "Guard Suppressed Danger Bets", "Hypothetical Placed")
+    cm.write_google_sheet_scorecard(summary, guard, pd.DataFrame(), raw_lean=raw,
+                                    dog_check=cm.evaluate_v1_vs_dog(master))
+    firsts = [str(row[0]) if row else "" for row in ws.values]
+    lean_idx = next(i for i, v in enumerate(firsts) if v.startswith("RAW LEAN CLV"))
+    dog_idx = next(i for i, v in enumerate(firsts) if v.startswith("V1 VS ALWAYS-UNDERDOG"))
+    assert lean_idx < dog_idx
+    assert ws.values[dog_idx + 1][:len(cm.DOG_CHECK_HEADER)] == list(cm.DOG_CHECK_HEADER)
+    assert ws.values[dog_idx + 2][0] == "Model v1 picks" and ws.values[dog_idx + 2][1] == 1
+
+
 def test_raw_lean_strong_cut_and_first_row_per_game():
     master = pd.DataFrame([_close("G1", -2.0), _close("G2", -2.0)])
     v3 = pd.DataFrame([

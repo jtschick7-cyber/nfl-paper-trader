@@ -853,6 +853,10 @@ def _raw_lean_row(model_key, model_name, cut_key, cut_label, games):
     diff, diff_se, diff_t = _mean_se_t([g["clv"] - g["home_clv"] for g in games])
     home_mean = _mean_se_t([g["home_clv"] for g in games])[0]
     dog = [g["dog_clv"] for g in games if g["dog_clv"] is not None]
+    # Descriptive only (not the registered test): lean minus always-underdog, paired on games
+    # with an underdog. In-week underdog drift lifts any dog-heavy lean against always-home.
+    dog_diff, dog_diff_se, dog_diff_t = _mean_se_t(
+        [g["clv"] - g["dog_clv"] for g in games if g["dog_clv"] is not None])
     pts = [g["lean_pts"] for g in games if g["lean_pts"] is not None]
     return {
         "model_key": model_key,
@@ -872,6 +876,9 @@ def _raw_lean_row(model_key, model_name, cut_key, cut_label, games):
         "diff_t": diff_t,
         "dog_n": len(dog),
         "dog_mean_pct": (sum(dog) / len(dog) * 100.0) if dog else 0.0,
+        "dog_diff_pct": dog_diff * 100.0,
+        "dog_diff_se_pct": dog_diff_se * 100.0,
+        "dog_diff_t": dog_diff_t,
     }
 
 
@@ -922,6 +929,8 @@ RAW_LEAN_HEADER = (
     "Model", "Cut", "Games", "Avg Lean CLV Fair Prob", "SE", "t", "Share +", "Avg Lean Pts",
     "Always Home Avg", "Lean - Home", "Lean - Home SE", "Lean - Home t",
     "Always Dog Games", "Always Dog Avg", "Line-only Fallbacks",
+    # appended 2026-12-10 (descriptive; columns are appended, never reordered)
+    "Lean - Dog", "Lean - Dog SE", "Lean - Dog t",
 )
 
 
@@ -948,8 +957,92 @@ def raw_lean_table(rows):
             r["dog_n"],
             f"{r['dog_mean_pct']:+.2f}%",
             r["fallback"],
+            f"{r['dog_diff_pct']:+.2f}%",
+            f"{r['dog_diff_se_pct']:.2f}%",
+            _fmt_t(r["dog_diff_t"]),
         ])
     return out
+
+
+DOG_CHECK_HEADER = (
+    "Group", "Games", "Avg CLV Fair Prob", "SE", "t", "Underdog Picks",
+    "Paired Games", "Always Dog Avg (same games)", "Minus Dog", "Minus Dog SE", "Minus Dog t",
+)
+
+
+def _dog_side(home_line):
+    """Side holding the positive line, or None for a pick'em."""
+    if home_line is None or home_line == 0:
+        return None
+    return "HOME" if home_line > 0 else "AWAY"
+
+
+def evaluate_v1_vs_dog(master_df, regime=IN_WEEK):
+    """
+    Descriptive check of v1's CLV against an always-underdog baseline (no promotion rule uses it).
+
+    'v1': each v1 pick with a close, its price-aware CLV (the ticket at its own line and the
+    opening prices, as in grade_single_bet), paired with the underdog ticket at the same line
+    and prices; pick'em games are graded but not paired. 'all_dog': the underdog ticket at the
+    opening line on every game of the regime with a close, picked or not.
+    """
+    v1, pairs, all_dog, dog_picks = [], [], [], 0
+    df = master_df if master_df is not None else pd.DataFrame()
+    if not df.empty:
+        df = filter_regime(df, regime, {}, kind="v1")
+    for _, row in df.iterrows():
+        h_odds = safe_float(row.get("opening_odds"))
+        a_odds = safe_float(row.get("opening_away_odds"))
+        open_line = safe_float(row.get("opening_line"))
+        side = _dog_side(open_line)
+        if side is not None:
+            d = lean_ticket_clv(side, open_line, h_odds, a_odds, row)
+            if d is not None:
+                all_dog.append(d[0])
+        p_team = str(row.get("pick_team", "") or "").strip().upper()
+        p_side = str(row.get("pick_side", "") or "").strip().upper()
+        p_line = safe_float(row.get("pick_line"))
+        if not p_team or p_team == "NAN" or p_side not in {"HOME", "AWAY"} or p_line is None:
+            continue
+        home_line = p_line if p_side == "HOME" else -p_line
+        pick = lean_ticket_clv(p_side, home_line, h_odds, a_odds, row)
+        if pick is None:
+            continue
+        v1.append(pick[0])
+        side = _dog_side(home_line)
+        if side is None:
+            continue
+        dog_picks += side == p_side
+        pairs.append((pick[0], lean_ticket_clv(side, home_line, h_odds, a_odds, row)[0]))
+
+    mean, se, t = _mean_se_t(v1)
+    diff, diff_se, diff_t = _mean_se_t([p - d for p, d in pairs])
+    a_mean, a_se, a_t = _mean_se_t(all_dog)
+    return {
+        "v1": {
+            "n": len(v1), "mean_pct": mean * 100.0, "se_pct": se * 100.0, "t": t,
+            "dog_picks": dog_picks, "paired_n": len(pairs),
+            "dog_mean_pct": (sum(d for _, d in pairs) / len(pairs) * 100.0) if pairs else 0.0,
+            "diff_pct": diff * 100.0, "diff_se_pct": diff_se * 100.0, "diff_t": diff_t,
+        },
+        "all_dog": {"n": len(all_dog), "mean_pct": a_mean * 100.0, "se_pct": a_se * 100.0, "t": a_t},
+    }
+
+
+def dog_check_table(dog_check):
+    v, a = dog_check["v1"], dog_check["all_dog"]
+    return [
+        list(DOG_CHECK_HEADER),
+        ["Model v1 picks", v["n"], f"{v['mean_pct']:+.2f}%", f"{v['se_pct']:.2f}%", _fmt_t(v["t"]),
+         v["dog_picks"], v["paired_n"], f"{v['dog_mean_pct']:+.2f}%", f"{v['diff_pct']:+.2f}%",
+         f"{v['diff_se_pct']:.2f}%", _fmt_t(v["diff_t"])],
+        ["Always underdog, every game", a["n"], f"{a['mean_pct']:+.2f}%", f"{a['se_pct']:.2f}%",
+         _fmt_t(a["t"]), "-", "-", "-", "-", "-", "-"],
+    ]
+
+
+DOG_CHECK_TITLE = ("V1 VS ALWAYS-UNDERDOG (in-week; descriptive, not a promotion rule; "
+                   "ticket = v1's line and the opening prices)")
 
 
 def print_raw_lean_tables(raw_lean):
@@ -1232,7 +1325,7 @@ def print_terminal_dashboard(summary_rows, guard_metrics, slate_df, legacy=None)
         print("=" * 115 + "\n")
 
 
-def publish_github_summary(summary_rows, guard_metrics, slate_df, legacy=None, raw_lean=None):
+def publish_github_summary(summary_rows, guard_metrics, slate_df, legacy=None, raw_lean=None, dog_check=None):
     """Appends Markdown dashboard to GitHub Actions Step Summary if running in CI."""
     summary_path = os.getenv("GITHUB_STEP_SUMMARY")
     if not summary_path:
@@ -1281,6 +1374,10 @@ def publish_github_summary(summary_rows, guard_metrics, slate_df, legacy=None, r
         md_lines.append("\n### Raw lean CLV (in-week)\n")
         md_lines.append(raw_lean_test_status(raw_lean.get(IN_WEEK, [])) + "\n")
         md_grid(raw_lean_table(raw_lean.get(IN_WEEK, [])))
+
+    if dog_check is not None:
+        md_lines.append("\n### v1 vs always-underdog (in-week, descriptive)\n")
+        md_grid(dog_check_table(dog_check))
 
     md_lines.append("\n### 📋 Active Slate Head-to-Head Comparison\n")
     md_lines.append("| Matchup | Market Spread | v1 Baseline | v2 Elo/Rest | v3 EPA-Enhanced | v4 Full Matrix | Consensus |")
@@ -1356,12 +1453,13 @@ def scorecard_grid(rows, old_rows=0, old_cols=0):
     return grid
 
 
-def write_google_sheet_scorecard(summary_rows, guard_metrics, slate_df, legacy=None, raw_lean=None):
+def write_google_sheet_scorecard(summary_rows, guard_metrics, slate_df, legacy=None, raw_lean=None, dog_check=None):
     """Writes or overwrites the Model_Scorecard tab in Google Sheets.
 
     summary_rows/guard_metrics are the in-week block; legacy = (summary_rows, guard_metrics)
     is written below it as a separate block excluded from promotion. raw_lean =
-    {'in_week': rows, 'legacy': rows} from evaluate_raw_leans goes last, below the slate.
+    {'in_week': rows, 'legacy': rows} from evaluate_raw_leans goes below the slate, and
+    dog_check (evaluate_v1_vs_dog) last of all, so earlier sections keep their rows.
     """
     now_utc_str = datetime.now(pytz.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     now_et_str = datetime.now(pytz.timezone(LOCAL_TZ)).strftime("%Y-%m-%d %I:%M %p %Z")
@@ -1424,6 +1522,13 @@ def write_google_sheet_scorecard(summary_rows, guard_metrics, slate_df, legacy=N
             rows.append([""])
             rows.append(["RAW LEAN CLV: LEGACY (backfilled and pre-cutoff rows; does not count toward the test)"])
             rows.extend(raw_lean_table(raw_lean[LEGACY]))
+
+    # Section 5: v1 against always-underdog (descriptive; appended last)
+    if dog_check is not None:
+        rows.append([""])
+        rows.append([""])
+        rows.append([DOG_CHECK_TITLE])
+        rows.extend(dog_check_table(dog_check))
 
     max_retries = 5
     for attempt in range(1, max_retries + 1):
@@ -1567,14 +1672,20 @@ def main():
     # 4b. Raw-lean CLV (R3), in-week and legacy kept apart
     shadow_dfs = {"v2": v2_df, "v3": v3_df, "v4": v4_df}
     raw_lean = {r: evaluate_raw_leans(master_df, shadow_dfs, regime=r) for r in REGIMES}
+    dog_check = evaluate_v1_vs_dog(master_df)
 
     # 5. Output to Console, GitHub Actions, and Google Sheets
     print_terminal_dashboard(summary_rows, guard_metrics, slate_df, legacy=legacy)
     print_raw_lean_tables(raw_lean)
-    publish_github_summary(summary_rows, guard_metrics, slate_df, legacy=legacy, raw_lean=raw_lean)
+    print("\n" + DOG_CHECK_TITLE)
+    for line in dog_check_table(dog_check):
+        print(" | ".join(str(c) for c in line))
+    publish_github_summary(summary_rows, guard_metrics, slate_df, legacy=legacy, raw_lean=raw_lean,
+                           dog_check=dog_check)
 
     if has_creds and not args.test:
-        write_google_sheet_scorecard(summary_rows, guard_metrics, slate_df, legacy=legacy, raw_lean=raw_lean)
+        write_google_sheet_scorecard(summary_rows, guard_metrics, slate_df, legacy=legacy, raw_lean=raw_lean,
+                                     dog_check=dog_check)
 
     print("Multi-Model comparison complete.")
 

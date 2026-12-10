@@ -18,8 +18,11 @@ are regular-season only (owner, 2026-11-25).
 - No row of either kind for the game: `pending` (not graded, not listed; box score not out).
 - Rows of two different games for one (season, away, home): `ambiguous_game`, listed and left
   ungraded; rows of two games are never summed.
-- No player with that name: `unmatched`. Two distinct players with that name in one source, or
-  the two sources disagree on the team: `ambiguous`. Both are listed and left ungraded.
+- No row for that name in the game, but exactly one player of that name in the season's
+  regular-season snap counts, on one of the game's two teams: he did not play, so VOID
+  (`void_inactive`, the spec's "no snap-count row" rule; added 2026-12-10).
+- No player with that name otherwise: `unmatched`. Two distinct players with that name in one
+  source, or the two sources disagree on the team: `ambiguous`. Both are listed and left ungraded.
 - No snap-count row, or 0 offensive snaps: VOID, 0 units, excluded from W-L.
 - Offensive snaps but no stats row for the game: nflverse player stats only hold players who
   recorded a stat, so this is usually a real 0 catches. It is graded as 0 (`graded_zero`) when
@@ -99,7 +102,18 @@ def _regular_season(df, col):
     return df[df[col] == "REG"]
 
 
-def _resolve(name, st, sn, season_stats):
+def _inactive(name, season_snaps, teams):
+    """True when exactly one player of that name sits on one of `teams` in the season's snaps."""
+    if season_snaps is None or season_snaps.empty or not teams:
+        return False
+    seen = season_snaps[season_snaps["_n"] == name]
+    if seen.empty:
+        return False
+    return (seen["pfr_player_id"].nunique() == 1 and seen["team"].nunique() == 1
+            and seen["team"].iloc[0] in teams)
+
+
+def _resolve(name, st, sn, season_stats, season_snaps=None, teams=()):
     """(status, receptions or None) for one normalized name in one game."""
     if st.empty and sn.empty:
         return "pending", None
@@ -110,7 +124,7 @@ def _resolve(name, st, sn, season_stats):
     if s["player_id"].nunique() > 1 or k["pfr_player_id"].nunique() > 1:
         return "ambiguous", None
     if s.empty and k.empty:
-        return "unmatched", None
+        return ("void_inactive", None) if _inactive(name, season_snaps, teams) else ("unmatched", None)
     if not s.empty and not k.empty and s["team"].iloc[0] != k["team"].iloc[0]:
         return "ambiguous", None
     snaps = float(k["offense_snaps"].fillna(0).sum()) if not k.empty else 0.0
@@ -145,7 +159,8 @@ def attach_results(df, stats, snaps):
             st = _game_rows(stats, season, r.away_team, r.home_team)
             sn = _game_rows(snaps, season, r.away_team, r.home_team)
             season_stats = stats[stats["game_id"].astype(str).str.startswith(f"{season}_")] if len(stats) else stats
-            cache[key] = _resolve(r.player, st, sn, season_stats)
+            season_snaps = snaps[snaps["game_id"].astype(str).str.startswith(f"{season}_")] if len(snaps) else snaps
+            cache[key] = _resolve(r.player, st, sn, season_stats, season_snaps, (r.home_team, r.away_team))
             if cache[key][0] in ("unmatched", "ambiguous", "ambiguous_game", "no_stats_row"):
                 unresolved.append({"event_id": r.event_id, "game": f"{r.away_team} @ {r.home_team}",
                                    "player": r.player, "player_name": r.player_name, "reason": cache[key][0]})
@@ -154,7 +169,7 @@ def attach_results(df, stats, snaps):
         if st_ in ("graded", "graded_zero"):
             x, u = grade_offer(r.side, r.line, r.odds, n)
             rec.append(n), res.append(x), units.append(u)
-        elif st_ == "void":
+        elif st_ in ("void", "void_inactive"):
             rec.append(np.nan), res.append("VOID"), units.append(0.0)
         else:
             rec.append(np.nan), res.append(None), units.append(np.nan)
