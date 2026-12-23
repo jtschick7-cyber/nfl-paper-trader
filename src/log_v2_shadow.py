@@ -326,8 +326,9 @@ def main():
         # Rest from each team's latest SCHEDULED game (played or not), not its last
         # completed one. v2 convention: raw day difference, no cap. Week 1 has no
         # same-season previous game; keep the history-based value there.
-        home_prev = rest_days(previous_game_day(season_sched, home, kickoff, season=SEASON), kickoff)
-        away_prev = rest_days(previous_game_day(season_sched, away, kickoff, season=SEASON), kickoff)
+        gid = row.get("game_id")
+        home_prev = rest_days(previous_game_day(season_sched, home, kickoff, season=SEASON, game_id=gid), kickoff)
+        away_prev = rest_days(previous_game_day(season_sched, away, kickoff, season=SEASON, game_id=gid), kickoff)
         if home_prev is not None and away_prev is not None:
             feats["diff_rest"] = float(home_prev - away_prev)
 

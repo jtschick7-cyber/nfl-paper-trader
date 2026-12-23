@@ -1,7 +1,12 @@
+import ast
+import glob
+import os
+
 import numpy as np
 import pandas as pd
 
 from src.decision_window import (
+    capped_rest,
     current_decision_week,
     is_decidable,
     missing_results,
@@ -165,3 +170,36 @@ def test_no_previous_game_this_season_returns_none():
     assert previous_game_day(sched, "A", ts("2026-09-13 17:00")) is None
     assert previous_game_day(sched, "A", ts("2026-09-13 17:00"), season=2026) is None
     assert rest_days(None, ts("2026-09-13 17:00")) is None
+
+
+# --- a moved game whose schedule entry is still on the old time ---------------
+
+# 2026 week 17: DEN @ NE moved from Sun 13:00 to Sun 20:20 ET; nflverse still lists 13:00.
+MOVED = _sched([
+    ("2026_16_BUF_DEN", 2026, "DEN", "BUF", 20, 17, ts("2026-12-25 21:30")),
+    ("2026_16_NE_NYJ", 2026, "NYJ", "NE", 20, 17, ts("2026-12-27 18:00")),
+    ("2026_17_DEN_NE", 2026, "NE", "DEN", np.nan, np.nan, ts("2027-01-03 18:00")),
+])
+
+
+def test_moved_game_is_not_its_own_previous_game():
+    ko = ts("2027-01-04 01:20")
+    rest = {t: rest_days(previous_game_day(MOVED, t, ko, season=2026, game_id="2026_17_DEN_NE"), ko)
+            for t in ("NE", "DEN")}
+    assert rest == {"NE": 7, "DEN": 9}
+    assert capped_rest(MOVED, "DEN", ko, 2026, game_id="2026_17_DEN_NE") == 9
+
+
+def test_every_rest_lookup_in_src_names_its_game():
+    src = os.path.join(os.path.dirname(__file__), "..", "src")
+    calls = 0
+    for path in glob.glob(os.path.join(src, "*.py")):
+        if path.endswith("decision_window.py"):
+            continue
+        with open(path) as f:
+            tree = ast.parse(f.read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", "") in {"previous_game_day", "capped_rest"}:
+                calls += 1
+                assert "game_id" in {k.arg for k in node.keywords}, f"{path}:{node.lineno}"
+    assert calls == 8
