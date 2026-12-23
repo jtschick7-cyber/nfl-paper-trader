@@ -36,6 +36,8 @@ MIN_LIVE_LEAD_MINUTES = int(os.getenv("MIN_LIVE_LEAD_MINUTES", "2"))
 MAX_CACHE_PRE_KICKOFF_HOURS = float(os.getenv("MAX_CACHE_PRE_KICKOFF_HOURS", "18.0"))
 MAX_CATCHUP_AGE_DAYS = int(os.getenv("MAX_CATCHUP_AGE_DAYS", "14"))
 MAX_CLOSING_ATTEMPTS = int(os.getenv("MAX_CLOSING_ATTEMPTS", "6"))
+# Repeats of the cache search in find_pregame_close; the feed's in-play start time can shift a little.
+MAX_KICKOFF_CORRECTIONS = 5
 
 PREGAME_STATUSES = {"PENDING", "OPEN_CAPTURED", "CLOSE_CAPTURED"}
 POSTGAME_STATUSES = {"RESULT_UPDATED", "SETTLED"}
@@ -164,6 +166,35 @@ def row_needs_cache_catchup(row, now_utc):
         return False
 
     return True
+
+
+def find_pregame_close(home, away, kickoff, cache_dir=None):
+    """Latest cached spread quoted before the game really started, or None.
+
+    The Sheet's kickoff can be later than the true one (a moved game), and then the cache search
+    accepts in-play quotes. The odds feed's own commence_time decides: a quote taken at or after
+    it is refused and the search repeats up to that time.
+    """
+    for _ in range(MAX_KICKOFF_CORRECTIONS):
+        found = find_cached_pregame_closing_spread(
+            home_team=home,
+            away_team=away,
+            kickoff_utc=kickoff,
+            cache_dir=cache_dir,
+            max_pre_kickoff_hours=MAX_CACHE_PRE_KICKOFF_HOURS,
+        )
+        if found is None:
+            return None
+        commence = parse_kickoff(found.get("commence_time"))
+        captured = parse_kickoff(found.get("captured_at_utc"))
+        if pd.isna(commence) or pd.isna(captured) or captured < commence:
+            return found
+        print(
+            f"Ignoring in-play cached odds for {away} @ {home}: quoted {captured.isoformat()}, "
+            f"but the odds feed has kickoff at {commence.isoformat()}."
+        )
+        kickoff = commence - timedelta(seconds=1)
+    return None
 
 
 def build_closing_row_updates(
@@ -312,13 +343,7 @@ def capture_closing(cache_dir: str = None):
         home = str(row.get("home_team", "")).strip().upper()
         away = str(row.get("away_team", "")).strip().upper()
         kickoff = parse_kickoff(row.get("kickoff_time"))
-        cached_mkt = find_cached_pregame_closing_spread(
-            home_team=home,
-            away_team=away,
-            kickoff_utc=kickoff,
-            cache_dir=cache_dir,
-            max_pre_kickoff_hours=MAX_CACHE_PRE_KICKOFF_HOURS,
-        )
+        cached_mkt = find_pregame_close(home, away, kickoff, cache_dir=cache_dir)
         if cached_mkt is not None:
             resolved_catchups.append((idx, row, cached_mkt))
         else:
@@ -455,6 +480,16 @@ def capture_closing(cache_dir: str = None):
                 continue
 
             odds_row = match.iloc[0]
+
+            # The feed's own kickoff decides whether the game has started: the Sheet's can be hours
+            # late when a game was moved (2026_11_PIT_PHI was "closed" in play at -630).
+            commence = parse_kickoff(odds_row.get("commence_time"))
+            if not pd.isna(commence) and commence <= datetime.now(pytz.utc):
+                print(
+                    f"Skipping live capture for {away} @ {home}: the odds feed has kickoff at "
+                    f"{commence.isoformat()}, the Sheet at {kickoff.isoformat()}."
+                )
+                continue
 
             # Guard against early kickoffs / live markets sneaking into pre-game capture
             mkt_lu = parse_kickoff(odds_row.get("market_last_update"))

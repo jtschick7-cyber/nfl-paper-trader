@@ -121,8 +121,9 @@ def eligible_candidates(sheet_df, schedule_df, now_utc, max_line_age_minutes=PIC
 
         home = str(row.get("home_team", "")).strip().upper()
         away = str(row.get("away_team", "")).strip().upper()
-        home_rest = rest_days(previous_game_day(schedule_df, home, kickoff, season=SEASON), kickoff)
-        away_rest = rest_days(previous_game_day(schedule_df, away, kickoff, season=SEASON), kickoff)
+        gid = row.get("game_id")
+        home_rest = rest_days(previous_game_day(schedule_df, home, kickoff, season=SEASON, game_id=gid), kickoff)
+        away_rest = rest_days(previous_game_day(schedule_df, away, kickoff, season=SEASON, game_id=gid), kickoff)
         if home_rest is None or away_rest is None or home_rest < 0 or away_rest < 0:
             counts["no_previous_game"] += 1
             continue

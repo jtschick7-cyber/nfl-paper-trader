@@ -65,10 +65,12 @@ def eastern_day(ts):
     return _utc(ts).tz_convert(EASTERN).normalize()
 
 
-def previous_game_day(schedule_df, team, kickoff_utc, season=None):
+def previous_game_day(schedule_df, team, kickoff_utc, season=None, game_id=None):
     """Eastern calendar day of the team's latest scheduled game (played or not) before kickoff_utc.
 
     Same season only: the season of the game at kickoff_utc, or `season` if given.
+    `game_id` is the game being decided. Its own schedule entry never counts: when it was moved
+    later and nflverse still lists the old time, that entry sits before kickoff_utc.
     None if there is no such game.
     """
     if schedule_df is None or schedule_df.empty:
@@ -90,6 +92,10 @@ def previous_game_day(schedule_df, team, kickoff_utc, season=None):
         same = pd.to_numeric(games["season"], errors="coerce") == int(season)
         games, g_ko = games[same], g_ko[same]
 
+    if game_id is not None and "game_id" in games.columns:
+        other = games["game_id"].astype(str) != str(game_id).strip()
+        games, g_ko = games[other], g_ko[other]
+
     prior = g_ko[g_ko < ko]
     if prior.empty:
         return None
@@ -103,13 +109,13 @@ def rest_days(prev_day, kickoff_utc):
     return int((eastern_day(kickoff_utc) - prev_day).days)
 
 
-def capped_rest(schedule_df, team, kickoff_utc, season, cap=21, default=7):
+def capped_rest(schedule_df, team, kickoff_utc, season, cap=21, default=7, game_id=None):
     """v3/v4 training convention: min(days, cap), default when there is no previous game.
 
     Training carries the previous game across seasons; with the 21-day cap that is the
     same as the default in practice, so a same-season lookup is equivalent.
     """
-    days = rest_days(previous_game_day(schedule_df, team, kickoff_utc, season=season), kickoff_utc)
+    days = rest_days(previous_game_day(schedule_df, team, kickoff_utc, season=season, game_id=game_id), kickoff_utc)
     return default if days is None else min(days, cap)
 
 

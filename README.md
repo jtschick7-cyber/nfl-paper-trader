@@ -115,6 +115,11 @@ GitHub's `schedule:` triggers start hours late and skip firings, so a Cloudflare
 ### Self-pacing closing loop (`src/closing_loop.py`)
 GitHub drops most dense cron triggers on busy days, so the closing monitor does not rely on a fixed cadence. Whichever cron run fires first stays alive (up to `CLOSING_LOOP_MAX_MINUTES`, default 320) and sleeps until fixed leads before each kickoff (`CLOSING_WAKE_LEADS`, default 45 and 10 minutes), capturing then. `src/capture_closing.py` captures any missing close 240–2 minutes before kickoff and upgrades an early capture once inside the last hour, after inactives. Games missed entirely are recovered by the nightly run from pre-kickoff snapshots in the odds cache.
 
+A capture is refused once the odds feed's own `commence_time` has passed, and the cache recovery ignores quotes taken after it, so a wrong kickoff in the Sheet cannot record an in-play line as the close.
+
+### Kickoff times (`src/fetch_schedule.py`)
+The first step of the Tuesday workflow (Tue/Wed/Thu runs) syncs `kickoff_time` for rows that are still `PENDING` or `OPEN_CAPTURED`. nflverse has the official time but can miss a moved game until after it is played, so the Odds API's free `/events` list overrides it when the two are more than 30 minutes apart. If the feed cannot be read, existing kickoff times are left as they are and the log shows a `WARNING`.
+
 ### Concurrency
 Sheet writes address rows by position, so the short writers (Tuesday, nightly, v2/v3 loggers and the closing workflow's scorecard job) share the `sheet-writer` concurrency group and never overlap. The hours-long closing loop keeps its own group: GitHub keeps only one pending run per group and cancels it when a newer one queues, so a loop inside `sheet-writer` would let the next closing cron cancel a Tuesday or nightly run waiting behind it. Instead, before writing, the loop re-reads the `game_id` column and drops any update whose row no longer holds the game it read.
 

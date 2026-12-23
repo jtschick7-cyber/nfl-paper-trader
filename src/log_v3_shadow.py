@@ -392,7 +392,8 @@ def main():
         # Rest from each team's latest SCHEDULED game (played or not), not its last
         # completed one. v3/v4 convention: min(days, 21), 7 with no previous game.
         diff_rest = float(
-            capped_rest(season_sched, home, kickoff, SEASON) - capped_rest(season_sched, away, kickoff, SEASON)
+            capped_rest(season_sched, home, kickoff, SEASON, game_id=game_id)
+            - capped_rest(season_sched, away, kickoff, SEASON, game_id=game_id)
         )
 
         feat_vals = {

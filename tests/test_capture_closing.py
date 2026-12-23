@@ -530,3 +530,95 @@ def test_capture_closing_skips_rows_whose_game_id_moved(tmp_path, monkeypatch):
     capture_closing(cache_dir=str(tmp_path))
 
     assert {u["row"] for u in captured} == {2}
+
+
+# --- a kickoff the Sheet has wrong (2026_11_PIT_PHI: played 18:00 UTC, Sheet said 21:25) -----
+
+def _pit_phi_event(commence, last_update, line, home_odds, away_odds):
+    return {
+        "id": "pit-phi", "commence_time": commence,
+        "home_team": "Philadelphia Eagles", "away_team": "Pittsburgh Steelers",
+        "bookmakers": [{
+            "key": "draftkings", "title": "DraftKings", "last_update": last_update,
+            "markets": [{"key": "spreads", "last_update": last_update, "outcomes": [
+                {"name": "Philadelphia Eagles", "point": line, "price": home_odds},
+                {"name": "Pittsburgh Steelers", "point": -line, "price": away_odds},
+            ]}],
+        }],
+    }
+
+
+PIT_PHI_PREGAME = _pit_phi_event("2026-11-22T18:05:00Z", "2026-11-22T17:49:30Z", 3.5, -105, -114)
+PIT_PHI_IN_PLAY = _pit_phi_event("2026-11-22T18:02:51Z", "2026-11-22T21:08:01Z", -2.5, -630, 402)
+
+
+def _run_pit_phi(monkeypatch, tmp_path, now, live, snapshots, **row):
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now if tz else now.replace(tzinfo=None)
+
+    monkeypatch.setattr("src.capture_closing.datetime", FixedDateTime)
+    monkeypatch.setattr("src.capture_closing.ATTEMPTS_FILE", str(tmp_path / "attempts.json"))
+    snap_dir = tmp_path / "snapshots"
+    snap_dir.mkdir()
+    for stamp, event in snapshots.items():
+        (snap_dir / f"odds_{stamp}.json").write_text(json.dumps([event]), encoding="utf-8")
+
+    base = {
+        "game_id": "2026_11_PIT_PHI", "home_team": "PHI", "away_team": "PIT",
+        "kickoff_time": "2026-11-22T21:25:00+00:00", "opening_line": 4.5,
+        "closing_line": float("nan"), "closing_odds": float("nan"), "closing_away_odds": float("nan"),
+        "closing_captured_at": "", "pick_team": "PIT", "pick_side": "AWAY", "pick_line": -4.5,
+        "status": "OPEN_CAPTURED", "notes": "",
+    }
+    sheet_df = pd.DataFrame([dict(base, **row)])
+    headers = list(sheet_df.columns)
+
+    class WS:
+        def row_values(self, _):
+            return headers
+
+        def col_values(self, _):
+            return ["game_id"] + list(sheet_df["game_id"])
+
+    written = []
+    monkeypatch.setattr("src.capture_closing.get_sheet_as_df", lambda: sheet_df)
+    monkeypatch.setattr("src.capture_closing.get_master_sheet", lambda: WS())
+    monkeypatch.setattr("src.capture_closing.fetch_odds_api", lambda **kw: [live] if live else [])
+    monkeypatch.setattr("src.capture_closing.batch_update_cells", lambda ws, u: written.extend(u))
+    capture_closing(cache_dir=str(tmp_path))
+    return {headers[u["col"] - 1]: u["value"] for u in written}, tmp_path / "attempts.json"
+
+
+def test_live_capture_refuses_a_game_the_feed_says_has_started(monkeypatch, tmp_path):
+    now = datetime(2026, 11, 22, 21, 15, tzinfo=pytz.utc)   # T-10 by the Sheet, 3 h into the game
+    good = dict(closing_line=3.5, closing_odds=-105, closing_away_odds=-114,
+                closing_captured_at="2026-11-22T17:49:30+00:00", status="CLOSE_CAPTURED")
+    written, attempts = _run_pit_phi(monkeypatch, tmp_path, now, PIT_PHI_IN_PLAY, {}, **good)
+    assert written == {}                                    # the T-10 pre-game close survives
+    assert json.loads(attempts.read_text()) == {}           # not counted as an unmatched game
+
+
+def test_live_capture_before_the_true_kickoff_still_works(monkeypatch, tmp_path):
+    now = datetime(2026, 11, 22, 17, 50, tzinfo=pytz.utc)
+    written, _ = _run_pit_phi(monkeypatch, tmp_path, now, PIT_PHI_PREGAME, {})
+    assert (written["closing_line"], written["closing_odds"], written["closing_away_odds"]) == (3.5, -105, -114)
+
+
+def test_cache_catchup_skips_in_play_snapshots_before_a_stale_kickoff(monkeypatch, tmp_path):
+    now = datetime(2026, 11, 23, 5, 17, tzinfo=pytz.utc)
+    snaps = {
+        "20261122T175002Z": PIT_PHI_PREGAME,
+        "20261122T202001Z": _pit_phi_event("2026-11-22T18:02:51Z", "2026-11-22T20:19:00Z", -2.5, -131, -101),
+        "20261122T211501Z": PIT_PHI_IN_PLAY,
+    }
+    written, _ = _run_pit_phi(monkeypatch, tmp_path, now, None, snaps)
+    assert (written["closing_line"], written["closing_odds"]) == (3.5, -105)
+    assert written["closing_captured_at"] == "2026-11-22T17:49:30+00:00"
+
+
+def test_cache_catchup_leaves_the_close_blank_when_only_in_play_odds_exist(monkeypatch, tmp_path):
+    now = datetime(2026, 11, 23, 5, 17, tzinfo=pytz.utc)
+    written, _ = _run_pit_phi(monkeypatch, tmp_path, now, None, {"20261122T211501Z": PIT_PHI_IN_PLAY})
+    assert written == {}

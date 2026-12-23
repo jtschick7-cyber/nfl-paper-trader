@@ -2,11 +2,11 @@
 
 ## Current state
 
-- **Branch:** `claude/dec10-review` (owner merges). PRs #14–#39 are merged on `main`.
-- **2026-12-10 review:** all scheduled runs 11-26 to 12-10 worked; weeks 12–13 settled, week 14 open (5 picks). `ballybet` posted props in all 28 week-13 files, so P1 runs with 10 posting books. Log entry below.
-- **This PR:** two descriptive scorecard additions (Lean − Dog columns; a "V1 vs always-underdog" block, last on `Model_Scorecard`); prop grading voids a player with no row for the game who is on one of its teams this season (`void_inactive`); owner decision 6: Phase 3's final 2026 report also runs on `eval-2026-final`.
-- **Next task:** none queued. After merge, read `Model_Scorecard` after the next Nightly Results run: the new block and columns should appear below the raw-lean tables. Then the owner's next roadmap item.
-- **Weekly re-runs (descriptive, never stop early):** after `git fetch origin odds-data` and `python -m src.regular_season --fetch`: `src.topdown_replay` (Phase 3, 58 of 100 flagged offers, 30 of 40 games on 12-10), `src.topdown_v2` (P2, 13 of 80 offers, 8 of 35 games; inconclusive expected), `src.props.topdown_props` (P4, 55 of 150 offers, 24 of 30 games, z −0.50).
+- **Branch:** `claude/kickoff-sync` (owner merges; **needed on `main` before the Tue 12-29 15:17 UTC opening, at the latest before Sat 01-02**). PRs #14–#40 are merged.
+- **2026-12-23 review:** all scheduled runs 12-10 to 12-23 worked; weeks 14–15 settled, week 16 open (5 picks). The 12-10 scorecard additions are live. One bug found: moved games keep a stale kickoff. Log entry below.
+- **This PR:** kickoff times come from the odds feed when it disagrees with nflverse by more than 30 minutes; in-play odds can no longer be recorded as a close; a moved game is not its own "previous game" in rest days.
+- **Next task:** after merge, check that the next Tuesday Opening Capture log shows "Flex schedule change detected" for `2026_17_WAS_JAX`, `KC_LAC`, `DEN_NE` and `PHI_SF` (or that nflverse already had them), then that their closes land at T-10 to T-17 (T-30 for PHI @ SF if the feed still says 16:05 ET). Repeat for week 18 on Tue 01-05.
+- **Weekly re-runs (descriptive, never stop early):** after `git fetch origin odds-data` and `python -m src.regular_season --fetch`: `src.topdown_replay` (Phase 3, 97 of 100 flagged offers, 46 of 40 games on 12-23, +1.05% ± 1.18%), `src.topdown_v2` (P2, 24 of 80 offers, 17 of 35 games; inconclusive expected), `src.props.topdown_props` (P4, 149 of 150 offers, 49 of 30 games, z 0.52).
 - **Calendar:** Jan 1–3 first January props_capture log shows the regular-season window; week 18 settle (~Jan 10–11): tag `eval-2026-final`, run the final Phase 3, P2 and P4 reports on it (`--season-settled` where the CLI has it), grade R3, retire v4 unless R3 favours it.
 - **Off-season:** v3 retrain (`split_neutral_teams`), nflreadpy migration, Phase 4.
 - **Owner decisions in force:** plan README decisions 1–6. v4 shadow-logs to season end; no historical prop odds bought; P2/P4/Phase 3 gates regular-season only.
@@ -33,6 +33,19 @@
 | P5 receptions model | `notes/implementation-plan/P5-receptions-model.md` | P5a done 11-24: Stage A **FAIL** on calibration (`notes/p5a-receptions-stage-a.md`); Step 5 closed, no P5b |
 
 ## Log
+
+### 2026-12-23: two-week review; kickoff times from the odds feed
+
+- Runs 12-10 to 12-23: 193; the only non-successes are four closing-loop runs (12-19, 12-20) cancelled in the queue. Closes at T-10 to T-12, except the eight early 12-20 games at T-17 (a Nightly Results run captured first; inside the band). Props archive 61/61. Credits 261.
+- v1 in-week 6-13-1, −7.37u, Avg CLV Fair Prob +1.41% ± 0.87%, 3 of 4 weeks positive (+4.84, +1.62, +0.02, −0.84). R3 test at 61 of 100 games, lean − home +0.41% (t 0.70).
+- **Bug:** `Master_Bets.kickoff_time` came from nflverse only, which missed the week 11 PIT @ PHI / JAX @ NYG swap until 23:50 UTC on game day. PIT @ PHI's "close" was taken in play (−2.5, −630/+402). Legacy rows only: v1's legacy Avg CLV Fair Prob is −1.58% with it, −0.33% without. In-week rows (weeks 12–15) are clean.
+- On 12-23 four week 17 games were stale the same way; NFL.com and the odds feed agree they moved.
+- Fix: `src/fetch_schedule.py` (free `/events` call, 0 credits), `src/capture_closing.py` (live and cache recovery refuse quotes after the feed's `commence_time`), `src/decision_window.py` (`game_id` argument, passed by v1–v4).
+- Why not "feed always wins": the feed had MIA @ DEN (week 13) 3 h early until 12-02, and PHI @ SF at 16:05 ET against NFL.com's 16:25. Replayed on every Tue–Thu run since 11-05, the rule has all 74 played games right by kickoff; nflverse alone misses 2.
+- Same replay: no past rest-day value changes (0 of 544) and no genuine pre-game capture is refused (0 of 315).
+- Not done: the stored PIT @ PHI close is still the in-play one (true close +3.5, −105/−114, 17:49 UTC). Correcting it needs a one-off Sheet script; it affects legacy blocks only.
+- No workflow, frozen file, model, threshold, Sheet write or paid API call.
+- Tests: true iff `pytest tests/ -q` reports 1903 passed (24 new).
 
 ### 2026-12-10: two-week review; underdog baselines; inactive props void; Phase 3 final source
 
